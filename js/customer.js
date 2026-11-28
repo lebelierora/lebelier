@@ -5,8 +5,8 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {
   CATEGORIES, MENU, CUT_PACK_CATS, MAX_QTY, menuById, unitPrice, itemsForCategory,
-  todayKey, addDays, formatDateJP, isClosedDay, closedReason, timeSlots, leadMinutes,
-  normalizePhone, esc, yen, SEATS, seatLabel, toMin, bookingEndKey, advanceGate,
+  todayKey, addDays, formatDateJP, isClosedDay, closedReason, dateOverride, timeSlots, leadMinutes,
+  normalizePhone, esc, yen, SEATS, seatLabel, toMin, toHHMM, bookingEndKey, advanceGate,
   AGE_FESTIVAL, isAgeFestival, earlyMenuVisible,
 } from "./menu.js?v=20251128-119";
 import {
@@ -831,6 +831,21 @@ function renderCart() {
   }
   updateSetNotes();
 }
+// ==== PICKUP-LEAD-LOGIC-BEGIN ====
+// その日の設定上の最初の受け取り枠（リードタイムで絞り込む前の営業設定値）を "HH:MM" で返す。
+// menu.js の timeSlots が使う first の決め方と同一ルールにすること（テストで一致を担保する）:
+// - DATE_OVERRIDES の first 明示があれば、その時刻そのもの（例：12/22 は 13:00。+30分しない）
+// - 明示がなければ開店時刻 11:00。ただしテイクアウトは、開店直後の大量注文で作り切れなく
+//   なる救済措置として、明示がない日に限り開店の30分後（11:30）から（本人決定 2026-11-28）
+// 当日分のリード文で「本日のお受け取りは○時からです」と伝えるために使う
+// （ChatGPT 最終チェック 2026-11-29 の指摘：当日分は「最短で○分後」しか出ていなかった）。
+function settingFirstSlot(key, kind) {
+  const ov = dateOverride(key);
+  const openFirst = ov && ov.first ? toMin(ov.first) : 11 * 60;
+  const first = kind === "takeout" && !(ov && ov.first) ? openFirst + 30 : openFirst;
+  return toHHMM(first);
+}
+// ==== PICKUP-LEAD-LOGIC-END ====
 function renderSlots() {
   const slots = timeSlots(selDate, cartQty(), mode);
   // 厨房が本日のテイクアウト受付を止めている間は、当日枠を全て「受付終了」にする（将来日・冷凍は対象外）
@@ -842,7 +857,8 @@ function renderSlots() {
   $("lead-note").innerHTML = mode === "frozen"
     ? `冷凍ピザはご用意に時間がかかるため、受け取りは翌々日から${formatDateJP(bookingEndKey())}までです。お選びいただいた日時で受け付け、送信が完了するとそのまま確定します。当日・翌日にお急ぎの場合はお電話ください（<a href="tel:0276702321">0276-70-2321</a>）。`
     : selDate === todayKey()
-    ? (cartQty() >= 5 ? `ご注文点数が多いため、最短で${lead}分後からの受け取りになります。` : `最短で${lead}分後からの受け取りになります。`)
+    ? (slots.length > 0 && !stoppedToday ? `本日のお受け取りは${settingFirstSlot(selDate, mode)}からです。` : "")
+      + (cartQty() >= 5 ? `ご注文点数が多いため、最短で${lead}分後からの受け取りになります。` : `最短で${lead}分後からの受け取りになります。`)
     : slots.length > 0
     ? `この日のお受け取りは ${slots[0]}〜${slots[slots.length - 1]} の間でお選びください。`
     : "営業時間内（最終受け取り 月〜土19:30／日曜17:30）でお選びください。";
@@ -857,7 +873,7 @@ function renderSlots() {
     ? (isClosedDay(selDate) ? (closedReason(selDate) === "定休日" ? "木曜日は定休日です。別の日をお選びください。" : closedReason(selDate) === "受付お休み" ? "この日はモバイルオーダーの受付をお休みしています。別の日をお選びください。" : `${closedReason(selDate)}のためお休みです。別の日をお選びください。`) : "本日の受け取り枠は終了しました。別の日をお選びください。")
     : slots.every(s => occupiedTimes.has(s)) ? "この日の受け取り枠はすべて埋まっています。別の日をお選びください。" : "";
   $("slot-grid").querySelectorAll("button:not(:disabled)").forEach(b =>
-    b.addEventListener("click", () => { selTime = b.dataset.slot; renderSlots(); }));
+    b.addEventListener("click", () => { if (slotsTapLocked()) return; selTime = b.dataset.slot; renderSlots(); }));
   // 日時選択画面の確定ボタンの状態も連動させる
   const pb = $("pickup-proceed");
   if (pb) {
@@ -934,6 +950,48 @@ function showCheckout() {
   updateSetNotes();
   validatePickupAtCheckout();
 }
+// ==== SCROLL-LOCK-LOGIC-BEGIN ====
+// 日付タップ直後の時刻タップ取り違え対策（ChatGPT 最終チェック 2026-11-29 で指摘）:
+// 日付を選ぶと時刻欄までスムーズスクロールするが、スクロール中は時刻チップが画面上を
+// 移動し続ける。その間にタップすると、タップした瞬間に指（カーソル）の下へ来ていた
+// 別のチップにクリックが当たり、意図と違う時刻が選ばれることがある（素早い操作や
+// 自動操作で起きやすい）。対策として、スクロール開始から位置が落ち着くまでの間だけ
+// 時刻チップのタップを受け付けない（#slot-grid の pointer-events を切り、
+// クリックハンドラ側でも弾く二重化）。解除は「位置が安定＋最低時間経過」または
+// 上限時間の早い方で、この純粋関数が判定する。
+const SLOT_LOCK_MAX_MS = 1200; // ロックの上限（保険：これを超えたら必ず解除する）
+const SLOT_LOCK_MIN_MS = 200;  // スクロール開始直後の誤判定を避ける最低ロック時間
+const SLOT_LOCK_POLL_MS = 50;  // スクロール位置の監視間隔
+function slotLockShouldRelease(elapsedMs, y, lastY) {
+  if (elapsedMs >= SLOT_LOCK_MAX_MS) return true;
+  return elapsedMs >= SLOT_LOCK_MIN_MS && y === lastY;
+}
+// ==== SCROLL-LOCK-LOGIC-END ====
+let slotTapLock = null; // { startedAt, lastY, pollId, timerId } スクロール中の時刻タップロック
+function slotsTapLocked() { return slotTapLock !== null; }
+function lockSlotsWhileScrolling() {
+  unlockSlotsAfterScroll(); // 前回の監視が残っていれば止めてから張り直す
+  const grid = $("slot-grid");
+  if (grid) grid.style.pointerEvents = "none";
+  const state = { startedAt: Date.now(), lastY: window.scrollY, pollId: null, timerId: null };
+  slotTapLock = state;
+  state.pollId = setInterval(() => {
+    if (slotTapLock !== state) return;
+    const y = window.scrollY;
+    if (slotLockShouldRelease(Date.now() - state.startedAt, y, state.lastY)) unlockSlotsAfterScroll();
+    else state.lastY = y;
+  }, SLOT_LOCK_POLL_MS);
+  state.timerId = setTimeout(() => { if (slotTapLock === state) unlockSlotsAfterScroll(); }, SLOT_LOCK_MAX_MS);
+}
+function unlockSlotsAfterScroll() {
+  if (slotTapLock) {
+    clearInterval(slotTapLock.pollId);
+    clearTimeout(slotTapLock.timerId);
+    slotTapLock = null;
+  }
+  const grid = $("slot-grid");
+  if (grid) grid.style.pointerEvents = "";
+}
 function pickDate(k) {
   selDate = k; selTime = null;
   renderPickupDateChips(); renderSlots();
@@ -941,7 +999,11 @@ function pickDate(k) {
   // 日付をタップで選んだときだけ、時刻セクションが見える位置まで自動スクロールする
   // （初期表示や注文状況画面の日付チップでは発火しない。pickDate は日時選択画面の日付クリックからのみ呼ばれる）
   const tf = $("time-field");
-  if (tf) requestAnimationFrame(() => tf.scrollIntoView({ behavior: "smooth", block: "start" }));
+  if (tf) {
+    // スクロール中の時刻タップ取り違えを防ぐため、位置が落ち着くまで時刻チップを止めてからスクロールする
+    lockSlotsWhileScrolling();
+    requestAnimationFrame(() => tf.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }
 }
 
 // ---------- 注文送信 ----------
