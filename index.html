@@ -25,7 +25,7 @@
     <button class="btn ghost" id="go-status">注文状況を見る</button>
     <div class="card" style="margin-top:16px;">
       <p class="note" style="margin:0;">
-        ご注文は「確認待ち」で送信され、お店が受付すると確定します。確定のご連絡はこのページの「注文状況を見る」でも確認できます。<br>
+        当日のテイクアウトは、お店の受付後に確定します。翌日以降のテイクアウトと冷凍のご予約は、送信が完了すると自動で確定します。結果は注文完了画面と「注文状況を見る」でご確認いただけます。<br>
         初めてのご注文の方、10点以上のご注文の方は、確認のお電話をすることがあります。<br>
         お急ぎの方はお電話ください：<a href="tel:0276702321">0276-70-2321</a>
       </p>
@@ -202,7 +202,7 @@
       <p class="note" style="margin:0;">
         初めてのご注文の方、10点以上のご注文の方は、確認のお電話をすることがあります。<br>
         お支払いは受け取り時にレジでお願いします（現金・クレジット・PayPay・コハクペイ等）。<br>
-        送信時点では注文は確定していません。お店の受付後に確定します。
+        <span id="checkout-confirm-note">当日のテイクアウトは、送信時点では確定していません（お店の受付後に確定します）。翌日以降のテイクアウトと冷凍のご予約は、送信が完了すると自動で確定します。</span>
       </p>
     </div>
     <div id="order-error"></div>
@@ -295,6 +295,6 @@
 <div class="toast" id="toast"></div>
 
 <script src="js/qrcode.js"></script>
-<script type="module" src="js/customer.js?v=20251128-137"></script>
+<script type="module" src="js/customer.js?v=20251128-138"></script>
 </body>
 </html>

@@ -840,7 +840,7 @@ function renderSlots() {
   const lead = leadMinutes(cartQty());
   // innerHTML で設定するが、全分岐とも静的文＋内部生成の日付・数字のみで、ユーザー入力は含まれない
   $("lead-note").innerHTML = mode === "frozen"
-    ? `冷凍ピザはご用意に時間がかかるため、受け取りは翌々日から${formatDateJP(bookingEndKey())}までです。日時はご希望として受け付け、お店が確認して確定します。当日・翌日にお急ぎの場合はお電話ください（<a href="tel:0276702321">0276-70-2321</a>）。`
+    ? `冷凍ピザはご用意に時間がかかるため、受け取りは翌々日から${formatDateJP(bookingEndKey())}までです。お選びいただいた日時で受け付け、送信が完了するとそのまま確定します。当日・翌日にお急ぎの場合はお電話ください（<a href="tel:0276702321">0276-70-2321</a>）。`
     : selDate === todayKey()
     ? (cartQty() >= 5 ? `ご注文点数が多いため、最短で${lead}分後からの受け取りになります。` : `最短で${lead}分後からの受け取りになります。`)
     : slots.length > 0
@@ -915,6 +915,14 @@ function showCheckout() {
   renderSeal();
   renderCart();
   renderPickupSummary();
+  // 確定の仕組みの案内は種別・受け取り日で切り替える（当日テイクアウトだけ厨房の手動確定、
+  // 翌日以降のテイクアウトと冷凍は送信完了で自動確定）
+  const confirmNote = $("checkout-confirm-note");
+  if (confirmNote) {
+    confirmNote.textContent = (mode === "frozen" || (p && p.date > todayKey()))
+      ? "送信が完了すると、ご注文は自動で確定します。"
+      : "送信時点では注文は確定していません。お店の受付後に確定します。";
+  }
   setPickupWarn(null, "");
   // 入力済みのフォームは保持する。保存済みの名前・電話は、未入力の欄にだけ補完する
   const savedName = localStorage.getItem("ruberie_name") || "";
@@ -1145,8 +1153,10 @@ function renderDoneLink(docId, o) {
   const box = $("done-link");
   if (!box) return;
   const url = statusUrlFor(docId);
-  // 受け取り日時は注文時点では「ご希望」。確定で変わる場合があるため断定表現にしない
+  // 受け取り日時の注記：当日テイクアウトは厨房の確定で変わる場合があるため「ご希望」とする。
+  // 翌日以降・冷凍は注文内容どおりに自動確定するので、その旨を書く
   const dateKey = o.pickupDate || o.requestedDate;
+  const autoConfirm = o.kind === "frozen" || (dateKey && dateKey > todayKey());
   const dateStr = dateKey ? formatDateJP(dateKey).replace(/^\d+年/, "") : "";
   const timeStr = o.requestedPickup || "";
   let qrHtml = "";
@@ -1163,7 +1173,7 @@ function renderDoneLink(docId, o) {
     <p style="font-weight:900;font-size:18px;margin:8px 0;">この画面をスクリーンショットで保存してください</p>
     <p class="note" style="margin:0 0 12px;">あとからでも、下のQRコード／リンクを開くと注文状況を確認できます（別のブラウザやスマホでも見られます）。</p>
     <div style="font-weight:900;font-size:21px;line-height:1.55;">るべりえ<br>お受け取り予定：${esc(dateStr)}${timeStr ? ` ${esc(timeStr)}` : ""}</div>
-    <p class="note" style="margin:2px 0 10px;">※お受け取り日時はご希望です。お店の確定で変更になる場合があります</p>
+    <p class="note" style="margin:2px 0 10px;">${autoConfirm ? "※お受け取り日時は、ご注文いただいた内容で確定します" : "※お受け取り日時はご希望です。お店の確定で変更になる場合があります"}</p>
     <div style="margin:12px 0 2px;font-weight:800;">注文番号</div>
     <div style="font-weight:900;font-size:46px;letter-spacing:.06em;line-height:1.15;">${esc(orderCodeFromId(docId))}</div>
     <p class="note" style="margin:2px 0 10px;">お受け取りのとき、この番号をお見せください</p>
