@@ -76,6 +76,8 @@ let stopUnsub = null;
 // 翌日以降なら注文が入った時点、当日受け取りなら厨房で確定した瞬間。呼び出しは印刷しない。
 // 受付（確定）も同じ線引きで、受け取りが翌日以降のテイクアウト・冷凍は注文が入った時点で
 // 自動受付する（本人の決定 2026-11-28）。当日受け取りは従来どおり厨房の受付ボタンで確定する。
+// 店内注文も、伝票が出て厨房が作り始める以上、到着時に自動受付する（本人の決定 2026-11-30）。
+// 席の開始ゲートで開けている席からしか注文できないため、自動受付でも安全。
 // どちらの経路でも、印刷済みフラグ（printedAt）を出す前に Firestore へ記録しておくことが
 // 二重印刷・ループ防止の要（PassPRNT は戻りURLでこのページが再読み込みされるため特に重要）。
 // CloudPRNT の受け口は http（プリンターが https ではこの宛先に接続できないため実機確認のうえ http）。
@@ -88,6 +90,7 @@ function printRoute() {
 }
 const autoPrintAttempted = new Set(); // このページ表示中に自動印刷を試みた注文（メモリ上のループ防止）
 const autoAcceptAttempted = new Set(); // このページ表示中に自動受付を試みた注文（メモリ上の二重実行防止）
+const autoAcceptDineinAttempted = new Set(); // 店内注文の自動受付を試みた注文（同上）
 let printReturn = null;               // PassPRNT からの戻り情報 {code, message, kind, id}
 let printMsg = "";
 let printMsgOk = true;
@@ -662,6 +665,31 @@ function maybeAutoAcceptTakeout() {
   }
 }
 
+// 店内注文の自動受付：店内注文は入った瞬間に伝票が出て厨房が作り始めるため、
+// 確認待ちのままではお客様の画面（お店の確認待ちです）と実態がずれる。到着時に
+// 自動で受付（accepted）にする（本人の決定 2026-11-30）。
+// 対象は到着時自動印刷とそろえ、確認待ち＋席の開始ゲート一致の注文だけにする。
+// ゲート不一致の注文は自動受付せず、店主の判断（却下／手動受付）に委ねる。
+// 印刷との順序：この関数は maybeAutoPrintDinein の後に呼ばれる。到着時印刷の
+// 試行済み（printedAt 記録済み、または自動印刷を試みた）注文だけを対象にすることで、
+// PassPRNT 経路で先頭1件ずつ印刷される場合も、未印刷の注文が受付だけ先行しない。
+// 二重実行防止・失敗時の再試行は事前予約の自動受付と同じ形にする。
+function maybeAutoAcceptDinein() {
+  const targets = dineinOrders
+    .filter(o => o.status === "pending" && seatGateOkFor(o.seat, o.gen)
+      && (o.printedAt || autoPrintAttempted.has(o.id))
+      && !autoAcceptDineinAttempted.has(o.id))
+    .sort((a, b) => tsMillis(a.createdAt) - tsMillis(b.createdAt));
+  for (const o of targets) {
+    autoAcceptDineinAttempted.add(o.id);
+    updateDoc(doc(db, "dineInOrders", o.id), { status: "accepted", acceptedAt: serverTimestamp() })
+      .catch(e => {
+        console.error("店内注文の自動受付に失敗", e);
+        autoAcceptDineinAttempted.delete(o.id);
+      });
+  }
+}
+
 // カード内の印刷まわり（失敗警告／店内の大きな印刷ボタン／再印刷ボタン）
 function printBlockHtml(kind, o) {
   const warn = o.printStatus === "failed" ? `<div class="print-warn">⚠ 印刷できていません</div>` : "";
@@ -790,6 +818,7 @@ function startListeners() {
     startedDinein = true;
     render();
     maybeAutoPrintDinein(); // 店内注文は入った瞬間に伝票を出す
+    maybeAutoAcceptDinein(); // 店内注文は伝票と同時に自動受付する（印刷試行済みのものだけ）
   });
   onSnapshot(collection(db, "seatSessions"), snap => {
     seatSessions = {};
