@@ -7,8 +7,8 @@ import {
   CATEGORIES, MENU, CUT_PACK_CATS, MAX_QTY, menuById, unitPrice, itemsForCategory,
   todayKey, addDays, formatDateJP, isClosedDay, closedReason, dateOverride, timeSlots, leadMinutes,
   normalizePhone, esc, yen, SEATS, seatLabel, toMin, toHHMM, bookingEndKey, advanceGate,
-  AGE_FESTIVAL, isAgeFestival, earlyMenuVisible,
-} from "./menu.js?v=20251128-119";
+  AGE_FESTIVAL, isAgeFestival, earlyMenuVisible, orderTakeoutSide,
+} from "./menu.js?v=20251130-120";
 import {
   FROZEN_CATEGORIES, frozenById, frozenItemsForCategory,
 } from "./frozen-menu.js?v=20251127-115";
@@ -228,10 +228,12 @@ function renderGrid() {
     banner.classList.toggle("hidden", !showBanner);
     if (showBanner) banner.textContent = `${AGE_FESTIVAL.name}開催中！ 12月1日〜1月3日の期間限定です`;
   }
-  const items = (mode === "frozen" ? frozenItemsForCategory(selCat) : itemsForCategory(selCat))
+  let items = (mode === "frozen" ? frozenItemsForCategory(selCat) : itemsForCategory(selCat))
     .filter(m => !m.hidden && (mode === "dinein" || !m.dineInOnly) && (mode === "takeout" || !m.takeoutOnly)) // dineInOnly は店内のみ／takeoutOnly はテイクアウトのみ／hidden は常に出さない
     .filter(m => advanceStateOf(m) !== "hidden") // 早割商品は受付開始日より前は出さない
     .filter(m => !untilHidden(m)); // 販売終了日を過ぎた受け取り日では出さない
+  // テイクアウトのサイドメニューは、早割2品＋通常のパーティーセット＋宅飲みセットを先頭に固定する（本人指示 2026-11-30）。店内は並びを変えない
+  if (mode === "takeout" && selCat === "side") items = orderTakeoutSide(items);
   // 早割メニューではポスターを大きく見せるため、1列の大型カードにする（サイドメニューでは通常サイズのまま）
   const earlyView = mode === "takeout" && selCat === "early";
   $("item-grid").classList.toggle("wide", earlyView);

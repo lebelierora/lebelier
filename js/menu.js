@@ -170,6 +170,23 @@ export function itemsForCategory(catId) {
   if (catId === "early") return MENU.filter(m => m.advanceOnly);
   return MENU.filter(m => m.cat === catId);
 }
+
+// テイクアウトのサイドメニューで先頭に固定する商品とその順番（本人指示 2026-11-30）。
+// 早割2品は cat:"side" のためサイドにも出るが、MENU の並びでは途中にあるので先頭へ寄せる。
+// その直後に通常のパーティーセットと宅飲みセットを続け、それ以外は元の並びのままにする。
+// 店内のサイドは並びを変えないため、適用は customer.js のテイクアウト表示時だけに限る。
+export const TAKEOUT_SIDE_HEAD = ["party-set-early", "party-chicken-early", "party-set", "takunomi-set"];
+export function orderTakeoutSide(items) {
+  const rank = new Map(TAKEOUT_SIDE_HEAD.map((id, i) => [id, i]));
+  return items
+    .map((m, i) => [m, i])
+    .sort((a, b) => {
+      const ra = rank.has(a[0].id) ? rank.get(a[0].id) : TAKEOUT_SIDE_HEAD.length;
+      const rb = rank.has(b[0].id) ? rank.get(b[0].id) : TAKEOUT_SIDE_HEAD.length;
+      return ra - rb || a[1] - b[1];
+    })
+    .map(pair => pair[0]);
+}
 export const BOX_PRICE = 100; // 箱（1個あたり）
 export const CUT_PACK_CATS = ["hall", "sweetpizza"]; // カット/包装があるカテゴリ
 export const MAX_QTY = 20;
