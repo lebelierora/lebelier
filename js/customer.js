@@ -8,7 +8,7 @@ import {
   todayKey, addDays, formatDateJP, isClosedDay, closedReason, dateOverride, timeSlots, leadMinutes,
   normalizePhone, esc, yen, SEATS, seatLabel, toMin, toHHMM, bookingEndKey, advanceGate,
   AGE_FESTIVAL, isAgeFestival, earlyMenuVisible, orderTakeoutSide,
-} from "./menu.js?v=20251130-120";
+} from "./menu.js?v=20251130-121";
 import {
   FROZEN_CATEGORIES, frozenById, frozenItemsForCategory,
 } from "./frozen-menu.js?v=20251127-115";
@@ -204,12 +204,31 @@ function advancePickupDate() {
 function advanceStateOf(it) { return advanceGate(it, todayKey(), advancePickupDate()); }
 function advanceBlocked(it) { return advanceStateOf(it) === "blocked"; }
 
+// 日付ゲート（fromDate／untilDate）で使う実効日。選んだ受け取り日があればそれ。
+// 店内は日時選択が無いので当日が実効日になる。テイクアウト／冷凍で受け取り日未選択の間は
+// null（＝出しておく。日時を選んだ時点で再描画される）
+function gateDate() {
+  const d = advancePickupDate();
+  if (d) return d;
+  return mode === "dinein" ? todayKey() : null;
+}
+
 // untilDate（販売終了日）付き商品は、選んだ受け取り日がその日を過ぎたら一覧に出さない
 // （冷凍のお祭り商品が該当。受け取り日未選択の間は出す。日時を選んだ時点で再描画される）
 function untilHidden(it) {
   if (!it || !it.untilDate) return false;
-  const d = advancePickupDate();
+  const d = gateDate();
   return !!d && d > it.untilDate;
+}
+
+// fromDate（販売開始日）付きの通常商品は、受け取り日がその日より前なら一覧に出さない
+// （期間限定の群祭りが該当。untilDate の裏返し。店内は当日が実効日なので開始前は出ない）
+// advanceOnly 商品の fromDate は受付開始日で advanceGate（当日基準）側の担当のため、
+// ここでは対象外にして二重にかけない。
+function fromHidden(it) {
+  if (!it || !it.fromDate || it.advanceOnly) return false;
+  const d = gateDate();
+  return !!d && d < it.fromDate;
 }
 
 function renderGrid() {
@@ -231,7 +250,8 @@ function renderGrid() {
   let items = (mode === "frozen" ? frozenItemsForCategory(selCat) : itemsForCategory(selCat))
     .filter(m => !m.hidden && (mode === "dinein" || !m.dineInOnly) && (mode === "takeout" || !m.takeoutOnly)) // dineInOnly は店内のみ／takeoutOnly はテイクアウトのみ／hidden は常に出さない
     .filter(m => advanceStateOf(m) !== "hidden") // 早割商品は受付開始日より前は出さない
-    .filter(m => !untilHidden(m)); // 販売終了日を過ぎた受け取り日では出さない
+    .filter(m => !untilHidden(m)) // 販売終了日を過ぎた受け取り日では出さない
+    .filter(m => !fromHidden(m)); // 販売開始日より前の受け取り日では出さない（通常商品のみ）
   // テイクアウトのサイドメニューは、早割2品＋通常のパーティーセット＋宅飲みセットを先頭に固定する（本人指示 2026-11-30）。店内は並びを変えない
   if (mode === "takeout" && selCat === "side") items = orderTakeoutSide(items);
   // 早割メニューではポスターを大きく見せるため、1列の大型カードにする（サイドメニューでは通常サイズのまま）
@@ -665,6 +685,13 @@ function pickupProblemSync() {
     const lim = fmtShort(untilItem.untilDate);
     return { type: "until", message: `${untilItem.name}は${lim}までの販売です。日時を${lim}までに変更するか、カートから外してください。` };
   }
+  // 販売開始日（fromDate）のある通常商品がカートにあるのに、受け取り日がその日より前の場合は注文できない
+  // （対象商品を入れた後に、日時だけ販売開始前へ変更されたケースをここで止める。カートの中身は保持される）
+  const fromItem = cart.map(c => anyById(c.itemId)).find(it => it && it.fromDate && !it.advanceOnly && p.date < it.fromDate);
+  if (fromItem) {
+    const lim = fmtShort(fromItem.fromDate);
+    return { type: "from", message: `${fromItem.name}は${lim}からの販売です。日時を${lim}以降に変更するか、カートから外してください。` };
+  }
   if (mode === "takeout" && p.date === todayKey() && !timeSlots(p.date, cartQty(), "takeout").includes(p.time)) {
     const lead = leadMinutes(cartQty());
     return { type: "lead", message: cartQty() >= 5
@@ -906,13 +933,13 @@ function refreshCheckoutPickupWarn() {
   if (mode === "dinein" || currentScreen !== "scr-checkout") return;
   const prob = pickupProblemSync();
   if (prob) { setPickupWarn(prob.type, prob.message); return; }
-  if (pickupWarnKind === "lead" || pickupWarnKind === "unset" || pickupWarnKind === "advance" || pickupWarnKind === "until") setPickupWarn(null, "");
+  if (pickupWarnKind === "lead" || pickupWarnKind === "unset" || pickupWarnKind === "advance" || pickupWarnKind === "until" || pickupWarnKind === "from") setPickupWarn(null, "");
 }
 // 会計画面に入った時点の日時チェック（受付停止・枠の埋まりは daySlots を読んで確認する）
 async function validatePickupAtCheckout() {
   const prob = pickupProblemSync();
   if (prob) { setPickupWarn(prob.type, prob.message); return; }
-  if (pickupWarnKind === "lead" || pickupWarnKind === "unset" || pickupWarnKind === "advance" || pickupWarnKind === "until") setPickupWarn(null, "");
+  if (pickupWarnKind === "lead" || pickupWarnKind === "unset" || pickupWarnKind === "advance" || pickupWarnKind === "until" || pickupWarnKind === "from") setPickupWarn(null, "");
   if (mode !== "takeout") return;
   try {
     const snap = await getDoc(doc(db, "daySlots", selDate));
