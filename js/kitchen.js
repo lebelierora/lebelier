@@ -559,24 +559,61 @@ function renderSeatPanel() {
       : "⚠ 席ゲートの状態を取得できていません。Firestore ルールに seatSessions の許可追加が必要です。それまでは従来どおり全席の注文を受け付けます。";
   }
 }
+// 席セッションを開ける／閉じる書き込み本体（個別タップと一括操作で共用する）。
+// 開ける: gen を+1して openedAt を打つ。閉じる: 閉じた gen を lastClosedGen に残す。
+async function openSeatSession(seatId, sess) {
+  const nextGen = (sess && typeof sess.gen === "number" ? sess.gen : 0) + 1;
+  await setDoc(doc(db, "seatSessions", seatId),
+    { open: true, gen: nextGen, openedAt: serverTimestamp() }, { merge: true });
+}
+async function closeSeatSession(seatId, sess) {
+  await setDoc(doc(db, "seatSessions", seatId),
+    { open: false, lastClosedGen: sess && typeof sess.gen === "number" ? sess.gen : null }, { merge: true });
+}
 async function toggleSeat(seatId) {
   const sess = seatSessions[seatId] || null;
   const isOpen = seatSessionOpen(sess, Date.now());
   try {
     if (isOpen) {
       if (!confirm(`${seatLabel(seatId)}の受付を終了しますか？\nこの席からは注文できなくなります。会計が済んでから閉じてください。`)) return;
-      await setDoc(doc(db, "seatSessions", seatId),
-        { open: false, lastClosedGen: typeof sess.gen === "number" ? sess.gen : null }, { merge: true });
+      await closeSeatSession(seatId, sess);
     } else {
-      const nextGen = (sess && typeof sess.gen === "number" ? sess.gen : 0) + 1;
-      await setDoc(doc(db, "seatSessions", seatId),
-        { open: true, gen: nextGen, openedAt: serverTimestamp() }, { merge: true });
+      await openSeatSession(seatId, sess);
     }
   } catch (e) {
     console.error("席セッションの切り替えに失敗", e);
     alert("席の受付状態の変更に失敗しました。通信環境をご確認のうえ、もう一度お試しください。");
   }
 }
+// 全席一括で受付を開始する。既に受付中の席はそのまま（書き込まない）。書き込みは1席ずつ順番に行う。
+async function openAllSeats() {
+  try {
+    for (const s of SEATS) {
+      const sess = seatSessions[s.id] || null;
+      if (seatSessionOpen(sess, Date.now())) continue;
+      await openSeatSession(s.id, sess);
+    }
+  } catch (e) {
+    console.error("全席の受付開始に失敗", e);
+    alert("全席の受付開始に失敗しました。通信環境をご確認のうえ、もう一度お試しください。");
+  }
+}
+// 全席一括で受付を終了する。確認は最初に1回だけ。受付中ではない席はそのまま（書き込まない）。
+async function closeAllSeats() {
+  if (!confirm("全席の受付を終了しますか？")) return;
+  try {
+    for (const s of SEATS) {
+      const sess = seatSessions[s.id] || null;
+      if (!seatSessionOpen(sess, Date.now())) continue;
+      await closeSeatSession(s.id, sess);
+    }
+  } catch (e) {
+    console.error("全席の受付終了に失敗", e);
+    alert("全席の受付終了に失敗しました。通信環境をご確認のうえ、もう一度お試しください。");
+  }
+}
+$("seat-open-all").addEventListener("click", openAllSeats);
+$("seat-close-all").addEventListener("click", closeAllSeats);
 renderSeatPanel();
 
 // ==== AUTO-ACCEPT-LOGIC-BEGIN ====
@@ -754,6 +791,12 @@ function renderStopControl() {
   banner.classList.toggle("hidden", !todayTakeoutStopped);
   btn.textContent = todayTakeoutStopped ? "本日のテイクアウト受付を再開する" : "本日のテイクアウト受付を止める";
   btn.classList.toggle("stopped", todayTakeoutStopped);
+  // 管理タブのラベルにも停止中を出す（管理ビューを開いていなくても分かるように）。
+  const adminTab = $("view-tab-admin");
+  if (adminTab) {
+    adminTab.textContent = todayTakeoutStopped ? "⚙ 管理（受付停止中）" : "⚙ 管理";
+    adminTab.classList.toggle("stopped", todayTakeoutStopped);
+  }
 }
 async function setTakeoutStopped(stop) {
   if (stop && !confirm("本日のテイクアウト受付を止めますか？\n今日の受け取りのご注文ができなくなります（明日以降のご予約・店内注文・冷凍予約は通常通りです）。\n明日になると自動で通常受付に戻ります。")) return;
@@ -776,6 +819,20 @@ async function setTakeoutStopped(stop) {
   }
 }
 $("stop-btn").addEventListener("click", () => setTakeoutStopped(!todayTakeoutStopped));
+
+// ---------- 画面のビュー切替（📋 注文／⚙ 管理） ----------
+// 受付停止・印刷経路・注文集計は「管理」ビューに集約し、通常は「注文」ビューだけを表示して、
+// 新しい注文が画面の上の方に出るようにする。切替は表示の hidden 切替のみで、状態は保持する
+// （再読込すると「注文」ビューに戻る）。席パネル・サマリー・各種バナーは両ビュー共通で常時表示。
+function setKitchenView(view) {
+  const isAdmin = view === "admin";
+  $("view-orders").classList.toggle("hidden", isAdmin);
+  $("view-admin").classList.toggle("hidden", !isAdmin);
+  $("view-tab-orders").classList.toggle("active", !isAdmin);
+  $("view-tab-admin").classList.toggle("active", isAdmin);
+}
+$("view-tab-orders").addEventListener("click", () => setKitchenView("orders"));
+$("view-tab-admin").addEventListener("click", () => setKitchenView("admin"));
 
 // ---------- 伝票印刷の経路切替（この端末の localStorage に保存） ----------
 function renderPrintRoute() {

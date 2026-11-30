@@ -83,6 +83,13 @@
   .seat-chip .seat-state{font-size:13px;font-weight:800;color:var(--muted);}
   .seat-chip.open{background:#27ae60;border-color:#1e8449;color:#fff;}
   .seat-chip.open .seat-state{color:#eafaf1;}
+  .view-tabs{display:flex;gap:10px;margin-top:10px;}
+  .view-tab{flex:1;min-height:56px;border-radius:12px;border:3px solid var(--line);background:#fff;font-size:20px;font-weight:900;cursor:pointer;color:var(--ink,#333);}
+  .view-tab.active{background:#2e86c1;border-color:#2e86c1;color:#fff;}
+  .view-tab.stopped{border-color:#c0392b;color:#c0392b;}
+  .view-tab.active.stopped{background:#c0392b;border-color:#c0392b;color:#fff;}
+  .seat-bulk{display:flex;gap:8px;margin-bottom:8px;}
+  .seat-bulk button{flex:1;min-height:52px;border-radius:12px;border:2px solid var(--line);background:#fff;font-size:16px;font-weight:900;cursor:pointer;color:var(--ink,#333);}
   .stats-sub{font-size:13px;color:var(--muted);font-weight:700;margin-top:6px;line-height:1.5;}
   .stats-note{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.5;}
   </style>
@@ -113,14 +120,23 @@
     <button class="btn ghost small" id="logout-btn">ログアウト</button>
     <span class="note" id="sound-state">音声：未設定（ボタンを押すと鳴るようになります）</span>
   </div>
+  <div class="view-tabs">
+    <button type="button" class="view-tab active" id="view-tab-orders">📋 注文</button>
+    <button type="button" class="view-tab" id="view-tab-admin">⚙ 管理</button>
+  </div>
   <div class="seat-panel" id="seat-panel">
     <div class="seat-panel-title">🪑 席の受付（タップで開始／終了）</div>
+    <div class="seat-bulk">
+      <button type="button" id="seat-open-all">全席 受付する</button>
+      <button type="button" id="seat-close-all">全席 解除する</button>
+    </div>
     <div class="seat-chips" id="seat-chips"></div>
     <div class="note" id="seat-panel-note" style="margin-top:6px;"></div>
   </div>
   <div id="sound-banner" class="sound-banner hidden">音が出ない状態です。画面をタップすると音が有効になります</div>
   <div id="print-msg" class="print-msg hidden"></div>
   <div id="stop-banner" class="stop-banner hidden">⛔ 本日のテイクアウト受付を停止中です（明日以降のご予約・店内注文は通常通りです）</div>
+  <div id="view-admin" class="hidden">
   <div class="stop-row">
     <span class="stop-label">本日のテイクアウト受付：</span>
     <button class="btn ghost small" id="stop-btn" type="button">本日のテイクアウト受付を止める</button>
@@ -135,6 +151,8 @@
     <div id="stats-body"><span class="note">集計中…</span></div>
     <div class="stats-note">注文件数＝キャンセル以外の件数／金額＝お渡し済み（店内は提供済み）の合計です。テイクアウト・冷凍は受け取り日、店内は注文日で数えています。早割・来店なし・キャンセルはテイクアウト＋冷凍の合算です。</div>
   </div>
+  </div>
+  <div id="view-orders">
   <div class="tabs" id="kind-tabs" style="margin-top:4px;">
     <button data-tab="all" class="active">すべて</button>
     <button data-tab="dinein">店内</button>
@@ -176,12 +194,13 @@
   <div style="text-align:right;margin-top:20px;">
     <a href="#" id="reset-show-link" class="hidden" style="font-size:12px;color:#999;">テストデータリセットを表示する</a>
   </div>
+  </div>
 </main>
 
 <div class="flash-banner hidden" id="flash-banner">新しい注文があります</div>
 <audio id="order-sound" src="audio/moko-order-v2.mp3" preload="auto"></audio>
 <audio id="call-sound" src="audio/moko-call-v2.mp3" preload="auto"></audio>
 
-<script type="module" src="js/kitchen.js?v=20261130-125"></script>
+<script type="module" src="js/kitchen.js?v=20261130-126"></script>
 </body>
 </html>
