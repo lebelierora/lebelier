@@ -13,7 +13,7 @@ import {
   todayKey, addDays, isThursday, formatDateJP, lastSlot, toMin, toHHMM, occupiedTime, esc, yen, SEATS, seatLabel,
   CATEGORIES, itemsForCategory, orderTakeoutSide,
 } from "./menu.js?v=20251130-121";
-import { FROZEN_CATEGORIES, frozenItemsForCategory } from "./frozen-menu.js?v=20251127-115";
+import { FROZEN_CATEGORIES, frozenItemsForCategory } from "./frozen-menu.js?v=20251130-116";
 import {
   MENU_STATE_COLLECTION, MENU_STATE_DOC_ID, normalizeMenuState, serializeMenuState,
   isStateHidden, isStateSoldOut, hasOrderOverride, applyOrderOverride, orderKeyFor,

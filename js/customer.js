@@ -11,7 +11,7 @@ import {
 } from "./menu.js?v=20251130-121";
 import {
   FROZEN_CATEGORIES, frozenById, frozenItemsForCategory,
-} from "./frozen-menu.js?v=20251127-115";
+} from "./frozen-menu.js?v=20251130-116";
 import {
   MENU_STATE_COLLECTION, MENU_STATE_DOC_ID, normalizeMenuState, applyMenuState, orderKeyFor, isStateSoldOut,
 } from "./menu-state.js?v=20251130-1";
