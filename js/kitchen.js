@@ -11,7 +11,13 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   todayKey, addDays, isThursday, formatDateJP, lastSlot, toMin, toHHMM, occupiedTime, esc, yen, SEATS, seatLabel,
-} from "./menu.js?v=20251127-116";
+  CATEGORIES, itemsForCategory, orderTakeoutSide,
+} from "./menu.js?v=20251130-121";
+import { FROZEN_CATEGORIES, frozenItemsForCategory } from "./frozen-menu.js?v=20251127-115";
+import {
+  MENU_STATE_COLLECTION, MENU_STATE_DOC_ID, normalizeMenuState, serializeMenuState,
+  isStateHidden, isStateSoldOut, hasOrderOverride, applyOrderOverride, orderKeyFor,
+} from "./menu-state.js?v=20251130-1";
 
 const $ = id => document.getElementById(id);
 
@@ -834,6 +840,129 @@ function setKitchenView(view) {
 $("view-tab-orders").addEventListener("click", () => setKitchenView("orders"));
 $("view-tab-admin").addEventListener("click", () => setKitchenView("admin"));
 
+// ---------- 商品管理（売り切れ・非表示・並び替え） ----------
+// 状態は Firestore の menuState/current（単一ドキュメント）に置き、お客様画面が
+// 読み込み時に1回取得して静的メニューへ重ねる（共有ロジックは js/menu-state.js）。
+// 厨房は onSnapshot で購読し、操作のたびにドキュメント全体を保存し直す。
+// 保存に失敗したら、最後に保存できた状態へ画面を巻き戻す。
+// ルール未配備などで購読できない間は msReady が false のままになり、パネルに警告を出す
+// （お客様画面は状態が無いものとして通常表示を続けるので、注文には影響しない）。
+let msState = null;      // 現在の状態（正規化済み）。購読前・購読失敗時は null
+let msSaved = null;      // 最後に保存できた状態（失敗時の巻き戻し先）
+let msReady = false;     // 購読で状態が読めたか
+let msMenu = "takeout";  // "takeout" | "dinein" | "frozen"
+let msCat = null;        // 選択中のカテゴリID
+
+function msCategories() {
+  if (msMenu === "frozen") return FROZEN_CATEGORIES;
+  // お客様側のタブ条件に合わせる（テイクアウトでは店内限定カテゴリを、店内ではテイクアウト専用カテゴリを出さない）
+  return CATEGORIES.filter(c => !c.hidden
+    && (msMenu === "dinein" || !c.dineInOnly)
+    && (msMenu === "takeout" || !c.takeoutOnly));
+}
+// 厨房で扱う素の商品リスト（モード別フィルタまで。日付・早割ゲートはお客様側の文脈なので掛けない）
+function msBaseItems() {
+  const base = msMenu === "frozen" ? frozenItemsForCategory(msCat) : itemsForCategory(msCat);
+  return base.filter(m => !m.hidden
+    && (msMenu === "frozen" || msMenu === "dinein" || !m.dineInOnly)
+    && (msMenu === "frozen" || msMenu === "takeout" || !m.takeoutOnly));
+}
+// お客様に見えている現在の実効順。お客様側 renderGrid と同じ重ね方にする：
+// 素の並び → テイクアウトのサイド先頭固定 → 並び順の上書き（あれば）。
+// 非表示の商品も厨房では見える必要があるため、ここでは除外しない。
+function msEffectiveItems() {
+  let items = msBaseItems();
+  const key = orderKeyFor(msMenu, msCat);
+  if (msMenu === "takeout" && msCat === "side") items = orderTakeoutSide(items);
+  if (hasOrderOverride(msState, key)) items = applyOrderOverride(items, msState.order[key]);
+  return items;
+}
+function msSaveMsg(text, fail) {
+  const el = $("ms-save-state");
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle("fail", !!fail);
+}
+function renderMenuStatePanel() {
+  const listEl = $("ms-list");
+  if (!listEl) return;
+  const cats = msCategories();
+  if (!cats.some(c => c.id === msCat)) msCat = cats.length ? cats[0].id : null;
+  const catSel = $("ms-cat-sel");
+  if (catSel) {
+    catSel.innerHTML = cats.map(c => `<option value="${c.id}" ${c.id === msCat ? "selected" : ""}>${esc(c.name)}</option>`).join("");
+  }
+  if (!msReady || !msState) {
+    listEl.innerHTML = `<p class="note" style="margin:0;">⚠ 商品管理の状態を読み込めていません。Firestore ルールに menuState の許可追加が必要です。それまではお客様の画面は通常表示のままです。</p>`;
+    return;
+  }
+  const items = msEffectiveItems();
+  if (!items.length) {
+    listEl.innerHTML = `<p class="note" style="margin:0;">このカテゴリに商品はありません。</p>`;
+    return;
+  }
+  listEl.innerHTML = items.map((m, i) => {
+    const st = isStateHidden(msState, m.id) ? "hidden" : isStateSoldOut(msState, m.id) ? "soldout" : "normal";
+    return `<div class="ms-row ${st === "hidden" ? "is-hidden" : st === "soldout" ? "is-soldout" : ""}">
+      <div class="ms-name">${esc(m.name)}<span class="ms-price">${yen(m.price)}</span></div>
+      <div class="ms-states">
+        <button type="button" data-ms-state="normal" data-ms-id="${m.id}" class="${st === "normal" ? "active" : ""}">通常</button>
+        <button type="button" data-ms-state="soldout" data-ms-id="${m.id}" class="${st === "soldout" ? "active" : ""}">売り切れ</button>
+        <button type="button" data-ms-state="hidden" data-ms-id="${m.id}" class="${st === "hidden" ? "active" : ""}">非表示</button>
+      </div>
+      <div class="ms-move">
+        <button type="button" data-ms-move="-1" data-ms-id="${m.id}" ${i === 0 ? "disabled" : ""}>↑</button>
+        <button type="button" data-ms-move="1" data-ms-id="${m.id}" ${i === items.length - 1 ? "disabled" : ""}>↓</button>
+      </div>
+    </div>`;
+  }).join("");
+  listEl.querySelectorAll("[data-ms-state]").forEach(b =>
+    b.addEventListener("click", () => setItemState(b.dataset.msId, b.dataset.msState)));
+  listEl.querySelectorAll("[data-ms-move]").forEach(b =>
+    b.addEventListener("click", () => moveItem(b.dataset.msId, Number(b.dataset.msMove))));
+}
+async function saveMenuState(next) {
+  msSaveMsg("保存中…", false);
+  try {
+    await setDoc(doc(db, MENU_STATE_COLLECTION, MENU_STATE_DOC_ID),
+      { ...serializeMenuState(next), updatedAt: serverTimestamp() });
+    msState = next; msSaved = next;
+    msSaveMsg("保存しました", false);
+  } catch (e) {
+    console.error("商品管理の保存に失敗", e);
+    msState = msSaved; // 失敗したら最後に保存できた状態へ巻き戻す
+    msSaveMsg("保存に失敗しました（元に戻しました）", true);
+  }
+  renderMenuStatePanel();
+}
+function setItemState(id, st) {
+  if (!msState) return;
+  const next = { items: { ...msState.items }, order: { ...msState.order } };
+  if (st === "normal") delete next.items[id];
+  else next.items[id] = { soldOut: st === "soldout", hidden: st === "hidden" };
+  msState = next; // 先に画面へ反映し、保存の成否で確定／巻き戻しする
+  renderMenuStatePanel();
+  saveMenuState(next);
+}
+function moveItem(id, dir) {
+  if (!msState) return;
+  const ids = msEffectiveItems().map(m => m.id);
+  const i = ids.indexOf(id);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= ids.length) return;
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+  const key = orderKeyFor(msMenu, msCat);
+  const next = { items: { ...msState.items }, order: { ...msState.order, [key]: ids } };
+  msState = next;
+  renderMenuStatePanel();
+  saveMenuState(next);
+}
+const msMenuSel = $("ms-menu-sel");
+if (msMenuSel) msMenuSel.addEventListener("change", () => { msMenu = msMenuSel.value; msCat = null; renderMenuStatePanel(); });
+const msCatSel = $("ms-cat-sel");
+if (msCatSel) msCatSel.addEventListener("change", () => { msCat = msCatSel.value; renderMenuStatePanel(); });
+renderMenuStatePanel();
+
 // ---------- 伝票印刷の経路切替（この端末の localStorage に保存） ----------
 function renderPrintRoute() {
   const btn = $("print-route-btn");
@@ -889,6 +1018,19 @@ function startListeners() {
     console.error("席セッションの購読に失敗", e);
     seatGateReady = false;
     renderSeatPanel();
+  });
+  // 商品管理の状態（menuState/current）を購読する。ルール未配備などで読めない場合は
+  // msReady が false のままになり、パネルに警告を出す（お客様画面は通常表示を続ける）
+  onSnapshot(doc(db, MENU_STATE_COLLECTION, MENU_STATE_DOC_ID), snap => {
+    msState = snap.exists() ? normalizeMenuState(snap.data()) : { items: {}, order: {} };
+    if (!msState) msState = { items: {}, order: {} };
+    msSaved = msState;
+    msReady = true;
+    renderMenuStatePanel();
+  }, e => {
+    console.error("商品管理の購読に失敗", e);
+    msReady = false;
+    renderMenuStatePanel();
   });
   onSnapshot(query(collection(db, "calls"), where("status", "==", "open")), snap => {
     calls = snap.docs.map(d => ({ id: d.id, ...d.data() }))

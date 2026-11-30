@@ -12,6 +12,9 @@ import {
 import {
   FROZEN_CATEGORIES, frozenById, frozenItemsForCategory,
 } from "./frozen-menu.js?v=20251127-115";
+import {
+  MENU_STATE_COLLECTION, MENU_STATE_DOC_ID, normalizeMenuState, applyMenuState, orderKeyFor, isStateSoldOut,
+} from "./menu-state.js?v=20251130-1";
 
 // 焼きピザ・冷凍ピザ両方のメニューから商品を引く
 const anyById = id => menuById(id) || frozenById(id);
@@ -160,13 +163,22 @@ function pickCat(m, id) { pickedCat[m] = id; }
 function catLabel(c) {
   return c.id === AGE_FESTIVAL.cat && isAgeFestival(todayKey()) ? AGE_FESTIVAL.name : c.name;
 }
+// ---------- 商品管理（厨房からの売り切れ・非表示・並び順）の上書き ----------
+// 状態は Firestore の menuState/current（単一ドキュメント）。読み込み時に1回だけ取得し、
+// 静的メニューへ重ねる（取得は初期化側の loadMenuState）。読めていない間・読めなかった
+// 場合は null のままで、通常表示にフォールバックする（注文を止めないことが最優先）。
+let menuState = null;
 function visibleCats() {
   // dineInOnly のカテゴリ（スイーツ）は店内のみ／takeoutOnly のカテゴリ（早割メニュー）はテイクアウトのみ。
   // 早割メニューは受付開始日（2026-11-30）より前はタブ自体を出さない。
-  return mode === "frozen" ? FROZEN_CATEGORIES : CATEGORIES.filter(c => !c.hidden
+  const cats = mode === "frozen" ? FROZEN_CATEGORIES : CATEGORIES.filter(c => !c.hidden
     && (mode === "dinein" || !c.dineInOnly)
     && (mode === "takeout" || !c.takeoutOnly)
     && (c.id !== "early" || earlyMenuVisible(todayKey())));
+  // 商品管理でそのカテゴリの全商品が非表示になった場合は、チップ自体も出さない。
+  // 状態が読めていない間（menuState が null）は従来どおり全部出す。
+  if (!menuState) return cats;
+  return cats.filter(c => applyMenuState(gridItemsFor(c.id), menuState, orderKeyFor(mode, c.id)).length > 0);
 }
 function renderTabs() {
   const cats = visibleCats();
@@ -231,6 +243,17 @@ function fromHidden(it) {
   return !!d && d < it.fromDate;
 }
 
+// カテゴリの実効商品リスト（モード別フィルタ＋早割・日付ゲートまで適用した素の並び）。
+// renderGrid の描画と、visibleCats の「全商品が非表示ならチップも出さない」判定で共用する。
+// 商品管理の上書き（非表示・売り切れ・並び順）はここでは重ねず、呼び出し側で applyMenuState する。
+function gridItemsFor(catId) {
+  return (mode === "frozen" ? frozenItemsForCategory(catId) : itemsForCategory(catId))
+    .filter(m => !m.hidden && (mode === "dinein" || !m.dineInOnly) && (mode === "takeout" || !m.takeoutOnly)) // dineInOnly は店内のみ／takeoutOnly はテイクアウトのみ／hidden は常に出さない
+    .filter(m => advanceStateOf(m) !== "hidden") // 早割商品は受付開始日より前は出さない
+    .filter(m => !untilHidden(m)) // 販売終了日を過ぎた受け取り日では出さない
+    .filter(m => !fromHidden(m)); // 販売開始日より前の受け取り日では出さない（通常商品のみ）
+}
+
 function renderGrid() {
   const selCat = activeCatFor(mode, visibleCats());
   const banner = $("festival-banner");
@@ -247,24 +270,24 @@ function renderGrid() {
     banner.classList.toggle("hidden", !showBanner);
     if (showBanner) banner.textContent = `${AGE_FESTIVAL.name}開催中！ 12月1日〜1月3日の期間限定です`;
   }
-  let items = (mode === "frozen" ? frozenItemsForCategory(selCat) : itemsForCategory(selCat))
-    .filter(m => !m.hidden && (mode === "dinein" || !m.dineInOnly) && (mode === "takeout" || !m.takeoutOnly)) // dineInOnly は店内のみ／takeoutOnly はテイクアウトのみ／hidden は常に出さない
-    .filter(m => advanceStateOf(m) !== "hidden") // 早割商品は受付開始日より前は出さない
-    .filter(m => !untilHidden(m)) // 販売終了日を過ぎた受け取り日では出さない
-    .filter(m => !fromHidden(m)); // 販売開始日より前の受け取り日では出さない（通常商品のみ）
+  let items = gridItemsFor(selCat);
   // テイクアウトのサイドメニューは、早割2品＋通常のパーティーセット＋宅飲みセットを先頭に固定する（本人指示 2026-11-30）。店内は並びを変えない
   if (mode === "takeout" && selCat === "side") items = orderTakeoutSide(items);
+  // 厨房の商品管理（非表示・売り切れ・並び順）を重ねる。状態が無い／読めていない場合は
+  // 無変更（通常表示）。並び順の上書きがあるカテゴリでは上書きが先頭固定より優先される。
+  items = applyMenuState(items, menuState, orderKeyFor(mode, selCat));
   // 早割メニューではポスターを大きく見せるため、1列の大型カードにする（サイドメニューでは通常サイズのまま）
   const earlyView = mode === "takeout" && selCat === "early";
   $("item-grid").classList.toggle("wide", earlyView);
   $("item-grid").innerHTML = items.map(m => `
-    <button class="item${earlyView ? " large" : ""}" data-id="${m.id}">
+    <button class="item${earlyView ? " large" : ""}${m.soldOut ? " soldout" : ""}" data-id="${m.id}">
       ${effImg(m) ? `<img src="${esc(effImg(m))}" alt="${esc(m.name)}" loading="lazy"${m.poster ? ` style="object-fit:contain;background:#f6efe3;"` : ""}>` : (m.img ? "" : `<div class="noimg">写真なし</div>`)}
       <div class="body">
         <div class="name">${esc(m.name)}${m.seasonal ? ` <span class="season-badge">季節</span>` : ""}${m.eatInBadge ? ` <span class="eatin-badge">イートイン限定</span>` : ""}${festivalOn && m.cat === AGE_FESTIVAL.cat ? ` <span class="festival-badge">期間限定</span>` : ""}</div>
         <!-- 一覧では説明文を表示しない（本人指示 2026-11-25：見づらいため。説明は詳細画面のみ） -->
         <div class="price">${yen(m.price)}${m.choice && m.choice.options.some(o => o.delta > 0) ? "〜" : ""}</div>
         ${advanceBlocked(m) ? `<div class="advance-note">前日までのご予約専用です</div>` : ""}
+        ${m.soldOut ? `<div class="soldout-note">売り切れ</div>` : ""}
       </div>
     </button>`).join("");
   $("item-grid").querySelectorAll(".item").forEach(b =>
@@ -454,6 +477,7 @@ function guideToAdvance() {
 }
 function tryAddDetailToCart() {
   if (!detail) return;
+  if (isStateSoldOut(menuState, detail.item.id)) { toast("この商品は売り切れです", 2000); return; }
   if (advanceBlocked(detail.item)) { guideToAdvance(); return; }
   if (detailCutMissing()) { guideToRequiredCut(); return; }
   if (detailPackMissing()) { guideToRequiredPack(); return; }
@@ -535,6 +559,13 @@ function renderDetail() {
     <div class="opt-group" id="advance-group">
       <div class="choice-alert">この商品は早割のため、前日までのご予約専用です</div>
       <div class="opt-note">本日の受け取りではご注文いただけません。受け取り日時を明日以降に変更するとご注文いただけます（通常価格の商品は当日でもご注文いただけます）。</div>
+    </div>`;
+  }
+  if (isStateSoldOut(menuState, it.id)) {
+    html += `
+    <div class="opt-group">
+      <div class="choice-alert">この商品は売り切れです</div>
+      <div class="opt-note">申し訳ありません。現在ご注文いただけません。</div>
     </div>`;
   }
   if (hasCutPack(it)) {
@@ -640,6 +671,13 @@ function renderDetail() {
   // 「カートに入れる」は下部固定バー（detailbar-add）のみ。本文中の重複ボタンは廃止（2026-11-27 改善）。
   // 未選択チェック（カット・包装・選択肢・タイミング・早割）は tryAddDetailToCart 内で共通に効く。
   updateDetailbar();
+  // 売り切れの商品は、詳細は見せたまま「カートに入れる」だけを止める
+  const addBtn = $("detailbar-add");
+  if (addBtn) {
+    const so = isStateSoldOut(menuState, it.id);
+    addBtn.disabled = so;
+    addBtn.textContent = so ? "売り切れです" : "カートに入れる";
+  }
   setupDetailScrollHint();
 }
 
@@ -1775,6 +1813,25 @@ $("cartbar-btn").addEventListener("click", () => {
 });
 $("submit-order").addEventListener("click", submitOrder);
 updateCartbar(false);
+// ---------- 商品管理（厨房からの売り切れ・非表示・並び順）の読み取り ----------
+// menuState/current を1回だけ取得して静的メニューに重ねる。取得に失敗・タイムアウト・
+// データ不正の場合は menuState を null のままにし、通常表示にフォールバックする
+// （読み取りの失敗で注文を止めないことが最優先）。
+const MENU_STATE_TIMEOUT_MS = 3000;
+async function loadMenuState() {
+  try {
+    const snap = await withTimeout(getDoc(doc(db, MENU_STATE_COLLECTION, MENU_STATE_DOC_ID)), MENU_STATE_TIMEOUT_MS);
+    if (!snap.exists()) return;
+    const st = normalizeMenuState(snap.data());
+    if (!st) return;
+    menuState = st;
+    // メニュー表示中に届いた場合は、その場で描き直す（席QRの店内直行でも同じ）
+    if (currentScreen === "scr-order") { renderTabs(); renderGrid(); }
+  } catch (e) {
+    console.error("商品管理の状態を取得できませんでした（通常表示で続けます）", e);
+  }
+}
+loadMenuState();
 // 専用リンク（?order=注文ID）で開かれた場合は、その注文の状況を直接表示する。
 // 端末の記録が空でも（別のブラウザ・スマホでも）IDで単体取得して表示できる。
 const orderParam = new URLSearchParams(location.search).get("order");

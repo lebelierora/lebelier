@@ -92,6 +92,23 @@
   .seat-bulk button{flex:1;min-height:52px;border-radius:12px;border:2px solid var(--line);background:#fff;font-size:16px;font-weight:900;cursor:pointer;color:var(--ink,#333);}
   .stats-sub{font-size:13px;color:var(--muted);font-weight:700;margin-top:6px;line-height:1.5;}
   .stats-note{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.5;}
+  .ms-controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px;}
+  .ms-controls select{flex:1 1 40%;min-height:52px;font-size:17px;font-weight:800;border:2px solid var(--line);border-radius:10px;padding:6px;background:#fff;color:var(--ink,#333);}
+  .ms-save-state{font-size:14px;font-weight:900;color:var(--muted);}
+  .ms-save-state.fail{color:#c0392b;}
+  .ms-row{display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line);flex-wrap:wrap;}
+  .ms-name{flex:1 1 34%;font-weight:900;font-size:16px;}
+  .ms-name .ms-price{color:var(--muted);font-size:13px;font-weight:800;margin-left:6px;}
+  .ms-states{display:flex;gap:4px;}
+  .ms-states button{min-height:44px;padding:6px 12px;border-radius:10px;border:2px solid var(--line);background:#fff;font-size:14px;font-weight:900;cursor:pointer;color:var(--ink,#333);}
+  .ms-states button.active[data-ms-state="normal"]{background:#27ae60;border-color:#1e8449;color:#fff;}
+  .ms-states button.active[data-ms-state="soldout"]{background:#b7950b;border-color:#7d6608;color:#fff;}
+  .ms-states button.active[data-ms-state="hidden"]{background:#5d6d7e;border-color:#5d6d7e;color:#fff;}
+  .ms-move{display:flex;gap:4px;}
+  .ms-move button{width:48px;min-height:44px;border-radius:10px;border:2px solid var(--line);background:#fff;font-size:17px;font-weight:900;cursor:pointer;color:var(--ink,#333);}
+  .ms-move button:disabled{opacity:.35;cursor:not-allowed;}
+  .ms-row.is-hidden .ms-name{color:var(--muted);text-decoration:line-through;}
+  .ms-row.is-soldout .ms-name{color:#7d6608;}
   </style>
 </head>
 <body>
@@ -151,6 +168,20 @@
     <div id="stats-body"><span class="note">集計中…</span></div>
     <div class="stats-note">注文件数＝キャンセル以外の件数／金額＝お渡し済み（店内は提供済み）の合計です。テイクアウト・冷凍は受け取り日、店内は注文日で数えています。早割・来店なし・キャンセルはテイクアウト＋冷凍の合算です。</div>
   </div>
+  <div class="stats-panel" id="menustate-panel">
+    <div class="stats-title">🍕 商品管理（売り切れ・非表示・並び替え）</div>
+    <div class="ms-controls">
+      <select id="ms-menu-sel">
+        <option value="takeout">テイクアウト</option>
+        <option value="dinein">店内</option>
+        <option value="frozen">冷凍</option>
+      </select>
+      <select id="ms-cat-sel"></select>
+      <span class="ms-save-state" id="ms-save-state"></span>
+    </div>
+    <div id="ms-list"><span class="note">読み込み中…</span></div>
+    <div class="stats-note">「売り切れ」は商品を表示したまま注文だけを止めます。「非表示」は商品自体をお客様の画面に出さなくなります（そのカテゴリの全商品が非表示になると、カテゴリ自体も出なくなります）。変更はタップするたびに保存され、お客様の画面には次に開いたときから反映されます。店内とテイクアウトで同じ商品は、売り切れ・非表示が両方に効きます。並び順はメニュー（テイクアウト／店内／冷凍）とカテゴリごとに別々に保存されます。</div>
+  </div>
   <details class="finished">
     <summary>要注意リスト（ブロック中の電話番号）</summary>
     <div id="blocked-list" style="margin-top:10px;"></div>
@@ -201,6 +232,6 @@
 <audio id="order-sound" src="audio/moko-order-v2.mp3" preload="auto"></audio>
 <audio id="call-sound" src="audio/moko-call-v2.mp3" preload="auto"></audio>
 
-<script type="module" src="js/kitchen.js?v=20261130-126"></script>
+<script type="module" src="js/kitchen.js?v=20251130-127"></script>
 </body>
 </html>
