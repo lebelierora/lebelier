@@ -8,7 +8,7 @@ import {
   todayKey, addDays, formatDateJP, isClosedDay, closedReason, dateOverride, timeSlots, leadMinutes,
   normalizePhone, esc, yen, SEATS, seatLabel, toMin, toHHMM, bookingEndKey, advanceGate,
   AGE_FESTIVAL, isAgeFestival, earlyMenuVisible, orderTakeoutSide,
-} from "./menu.js?v=20251130-121";
+} from "./menu.js?v=20251130-122";
 import {
   FROZEN_CATEGORIES, frozenById, frozenItemsForCategory,
 } from "./frozen-menu.js?v=20251130-116";
