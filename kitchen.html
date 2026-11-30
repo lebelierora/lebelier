@@ -151,23 +151,6 @@
     <div id="stats-body"><span class="note">集計中…</span></div>
     <div class="stats-note">注文件数＝キャンセル以外の件数／金額＝お渡し済み（店内は提供済み）の合計です。テイクアウト・冷凍は受け取り日、店内は注文日で数えています。早割・来店なし・キャンセルはテイクアウト＋冷凍の合算です。</div>
   </div>
-  </div>
-  <div id="view-orders">
-  <div class="tabs" id="kind-tabs" style="margin-top:4px;">
-    <button data-tab="all" class="active">すべて</button>
-    <button data-tab="dinein">店内</button>
-    <button data-tab="takeout">テイクアウト</button>
-    <button data-tab="frozen">冷凍予約</button>
-  </div>
-  <div id="calls-area" class="hidden"></div>
-  <div id="order-grid" class="kgrid"></div>
-  <p class="note hidden" id="no-orders" style="font-size:17px;margin-top:20px;">現在、対応中の注文はありません。</p>
-
-  <details class="finished">
-    <summary>完了した注文（お渡し済み・提供済み・来店なし）</summary>
-    <div id="finished-list" class="kgrid" style="margin-top:10px;"></div>
-  </details>
-
   <details class="finished">
     <summary>要注意リスト（ブロック中の電話番号）</summary>
     <div id="blocked-list" style="margin-top:10px;"></div>
@@ -194,6 +177,23 @@
   <div style="text-align:right;margin-top:20px;">
     <a href="#" id="reset-show-link" class="hidden" style="font-size:12px;color:#999;">テストデータリセットを表示する</a>
   </div>
+  </div>
+  <div id="view-orders">
+  <div class="tabs" id="kind-tabs" style="margin-top:4px;">
+    <button data-tab="all" class="active">すべて</button>
+    <button data-tab="dinein">店内</button>
+    <button data-tab="takeout">テイクアウト</button>
+    <button data-tab="frozen">冷凍予約</button>
+  </div>
+  <div id="calls-area" class="hidden"></div>
+  <div id="order-grid" class="kgrid"></div>
+  <p class="note hidden" id="no-orders" style="font-size:17px;margin-top:20px;">現在、対応中の注文はありません。</p>
+
+  <details class="finished">
+    <summary>完了した注文（お渡し済み・提供済み・来店なし）</summary>
+    <div id="finished-list" class="kgrid" style="margin-top:10px;"></div>
+  </details>
+
   </div>
 </main>
 
