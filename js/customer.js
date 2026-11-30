@@ -137,6 +137,15 @@ function updateCartbar(pop) {
   if (pop && q > 0) { badge.classList.remove("pop"); void badge.offsetWidth; badge.classList.add("pop"); }
 }
 
+// 未選択・入力ミスの欄を小さく揺らして知らせる（表示だけの演出。注文データには触らない）
+function shakeEl(el) {
+  if (!el) return;
+  el.classList.remove("shake");
+  void el.offsetWidth; // 連続タップでも毎回揺れるよう、アニメーションを張り直す
+  el.classList.add("shake");
+  setTimeout(() => el.classList.remove("shake"), 450);
+}
+
 let toastTimer = null;
 function toast(msg, ms = 1200) {
   const t = $("toast");
@@ -393,6 +402,7 @@ function guideToRequiredChoice() {
   if (!group) return;
   group.scrollIntoView({ behavior: "smooth", block: "center" });
   group.classList.add("attention");
+  shakeEl(group);
   const alert = $("choice-alert");
   if (alert) alert.classList.remove("hidden");
   const choiceName = detail && detail.item.choice
@@ -416,6 +426,7 @@ function guideToRequiredCut() {
   if (!group) return;
   group.scrollIntoView({ behavior: "smooth", block: "center" });
   group.classList.add("attention");
+  shakeEl(group);
   const alert = $("cut-alert");
   if (alert) alert.classList.remove("hidden");
   toast("カットの仕方をお選びください", 1800);
@@ -436,6 +447,7 @@ function guideToRequiredPack() {
   if (!group) return;
   group.scrollIntoView({ behavior: "smooth", block: "center" });
   group.classList.add("attention");
+  shakeEl(group);
   const alert = $("pack-alert");
   if (alert) alert.classList.remove("hidden");
   toast("包装をお選びください", 1800);
@@ -455,6 +467,7 @@ function guideToRequiredTiming() {
   if (!group) return;
   group.scrollIntoView({ behavior: "smooth", block: "center" });
   group.classList.add("attention");
+  shakeEl(group);
   const alert = $("timing-alert");
   if (alert) alert.classList.remove("hidden");
   toast("提供のタイミングをお選びください", 1800);
@@ -470,6 +483,7 @@ function guideToAdvance() {
   if (group) {
     group.scrollIntoView({ behavior: "smooth", block: "center" });
     group.classList.add("attention");
+    shakeEl(group);
     clearTimeout(advanceGuideTimer);
     advanceGuideTimer = setTimeout(() => group.classList.remove("attention"), 2400);
   }
@@ -1086,7 +1100,7 @@ function guideToSealChoice() {
   if (!group) return;
   group.scrollIntoView({ behavior: "smooth", block: "center" });
   const field = group.querySelector(".field");
-  if (field) field.classList.add("attention");
+  if (field) { field.classList.add("attention"); shakeEl(field); }
   toast("温め方シールを希望するかお選びください", 2000);
   clearTimeout(sealGuideTimer);
   sealGuideTimer = setTimeout(() => { if (field) field.classList.remove("attention"); }, 2400);
@@ -1147,8 +1161,8 @@ async function submitOrder() {
   }
   if (!selTime) return err("受け取り時刻をお選びください。");
   if (mode === "frozen" && !sealChoice) { guideToSealChoice(); return err("温め方シールを希望するかお選びください。"); }
-  if (!name) return err("お名前を入力してください。");
-  if (phone.length < 10) return err("電話番号を正しく入力してください。");
+  if (!name) { const f = $("cust-name"); f.scrollIntoView({ behavior: "smooth", block: "center" }); shakeEl(f.closest(".field") || f); return err("お名前を入力してください。"); }
+  if (phone.length < 10) { const f = $("cust-phone"); f.scrollIntoView({ behavior: "smooth", block: "center" }); shakeEl(f.closest(".field") || f); return err("電話番号を正しく入力してください。"); }
 
   const btn = $("submit-order");
   btn.disabled = true; btn.textContent = "送信中…";
@@ -1334,6 +1348,8 @@ function statusChip(st) {
            noshow: `<span class="status-chip status-noshow">来店なし</span>`,
            cancelled: `<span class="status-chip status-cancelled">取り消し</span>` }[st] || st;
 }
+// 完了画面のチェックアニメーション（CSSの .done-check で円→チェックの順に描く）
+const DONE_CHECK_SVG = `<svg class="done-check" width="76" height="76" viewBox="0 0 56 56" aria-hidden="true"><circle class="dc-circle" cx="28" cy="28" r="26"/><path class="dc-mark" d="M17 29 L25 37 L40 21"/></svg>`;
 function showDone(docId, orderNo) {
   show("scr-done");
   $("done-dinein-extra").classList.add("hidden");
@@ -1357,7 +1373,7 @@ function showDone(docId, orderNo) {
     } else if (o.status === "confirmed") {
       const changed = o.confirmedPickup && o.confirmedPickup !== o.requestedPickup;
       const dateChanged = o.confirmedDate && o.requestedDate && o.confirmedDate !== o.requestedDate;
-      html += `<div style="font-size:40px;">✅</div>
+      html += `${DONE_CHECK_SVG}
         <h2 style="margin:8px 0;color:var(--ok);">ご注文が確定しました</h2>
         ${dateChanged ? `<p style="font-weight:800;color:var(--warn);">受け取り日が ${esc(formatDateJP(o.confirmedDate))} に変更になりました</p>` : ""}
         ${changed ? `<p style="font-weight:800;color:var(--warn);">受け取り時刻が ${esc(o.confirmedPickup)} に変更になりました</p>` : ""}
@@ -1655,7 +1671,7 @@ function showDineinDone(docId, orderNo) {
         <h2 style="margin:8px 0;">お店の確認待ちです。確定までお待ちください</h2>
         <p class="note">この画面を開いたままでいると、受付状況が自動で表示されます。</p>`;
     } else if (o.status === "accepted") {
-      html += `<div style="font-size:40px;">🔔</div>
+      html += `${DONE_CHECK_SVG}
         <h2 style="margin:8px 0;color:var(--ok);">受付しました</h2>
         <p class="note">ご用意でき次第、お席までお持ちします。</p>`;
     } else if (o.status === "done") {
