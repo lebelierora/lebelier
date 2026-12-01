@@ -8,7 +8,7 @@ import {
   todayKey, addDays, formatDateJP, isClosedDay, closedReason, dateOverride, timeSlots, leadMinutes,
   normalizePhone, esc, yen, SEATS, seatLabel, toMin, toHHMM, bookingEndKey, advanceGate,
   AGE_FESTIVAL, isAgeFestival, earlyMenuVisible, orderTakeoutSide,
-} from "./menu.js?v=20251130-122";
+} from "./menu.js?v=20261201-123";
 import {
   FROZEN_CATEGORIES, frozenById, frozenItemsForCategory,
 } from "./frozen-menu.js?v=20251130-116";
@@ -168,9 +168,10 @@ function activeCatFor(m, cats) {
 }
 function pickCat(m, id) { pickedCat[m] = id; }
 // ==== CAT-SELECT-LOGIC-END ====
-// カテゴリの表示名。お祭り期間中だけ対象カテゴリを祭り名に読み替える（データ側の名前は変えない）
+// カテゴリの表示名は常にデータ側の名前そのまま。
+// （期間中だけ「揚げピザ祭り」に読み替える演出は 2026-12-01 本人判断で廃止。残すのは期間限定バッジのみ）
 function catLabel(c) {
-  return c.id === AGE_FESTIVAL.cat && isAgeFestival(todayKey()) ? AGE_FESTIVAL.name : c.name;
+  return c.name;
 }
 // ---------- 商品管理（厨房からの売り切れ・非表示・並び順）の上書き ----------
 // 状態は Firestore の menuState/current（単一ドキュメント）。読み込み時に1回だけ取得し、
@@ -273,12 +274,8 @@ function renderGrid() {
     $("item-grid").innerHTML = `<p class="note cat-pick-note">カテゴリを選ぶと商品が表示されます</p>`;
     return;
   }
-  const festivalOn = mode !== "frozen" && isAgeFestival(todayKey()); // 揚げピザ祭りの表示期間か（閲覧日ベース）
-  if (banner) {
-    const showBanner = festivalOn && selCat === AGE_FESTIVAL.cat;
-    banner.classList.toggle("hidden", !showBanner);
-    if (showBanner) banner.textContent = `${AGE_FESTIVAL.name}開催中！ 12月1日〜1月3日の期間限定です`;
-  }
+  const festivalOn = mode !== "frozen" && isAgeFestival(todayKey()); // 期間限定バッジの表示期間か（閲覧日ベース）
+  if (banner) banner.classList.add("hidden"); // 帯バナーは 2026-12-01 本人判断で廃止（バッジのみ残す）
   let items = gridItemsFor(selCat);
   // テイクアウトのサイドメニューは、早割2品＋通常のパーティーセット＋宅飲みセットを先頭に固定する（本人指示 2026-11-30）。店内は並びを変えない
   if (mode === "takeout" && selCat === "side") items = orderTakeoutSide(items);

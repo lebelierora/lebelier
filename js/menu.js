@@ -324,11 +324,13 @@ export function earlyMenuVisible(today) {
   return MENU.some(m => m.advanceOnly && advanceGate(m, today, null) !== "hidden");
 }
 
-// 揚げピザ祭り（期間限定の表示演出。本人指示 2026-11-27）。価格・注文ロジックには影響しない、
-// 表示だけの仕組み。期間中は customer.js が対象カテゴリの表示名を name に読み替え、
-// 一覧の上にバナーを出し、対象カテゴリの商品に「期間限定」バッジを付ける。
-// 期間外は通常表示に自動で戻る（開始も終了も手作業は不要）。次回のお祭りは期間と名前を差し替えて再利用する。
-export const AGE_FESTIVAL = { cat: "age", name: "揚げピザ祭り", from: "2026-12-01", to: "2027-01-03" };
+// 揚げピザの期間限定バッジ（本人の依頼 2026-11-27：期間中、揚げピザと群祭りを
+// 「期間限定販売」の形で表示する）。価格・注文ロジックには影響しない、表示だけの仕組み。
+// 期間中は対象カテゴリの商品に「期間限定」バッジを付ける。カテゴリ名の読み替え
+// （「揚げピザ祭り」）と帯バナーは Muse の提案で入れたが、本人の明示の了承が
+// 無かったため 2026-12-01 本人判断で廃止し、バッジのみ残した。
+// 期間外はバッジが自動で消える（開始も終了も手作業は不要）。
+export const AGE_FESTIVAL = { cat: "age", from: "2026-12-01", to: "2027-01-03" };
 // 閲覧日（"YYYY-MM-DD"）がお祭り期間内かどうか
 export function isAgeFestival(key) {
   return !!key && key >= AGE_FESTIVAL.from && key <= AGE_FESTIVAL.to;
