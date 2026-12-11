@@ -21,6 +21,16 @@ header.top{text-align:center;padding:8px 0 2px}
 .langbar{display:flex;justify-content:center;margin:10px 0 2px}
 .langbtn{display:inline-flex;align-items:center;gap:8px;min-height:48px;background:var(--paper);color:var(--ink);border:2px solid var(--brand);border-radius:999px;padding:8px 20px;font:inherit;font-weight:bold;cursor:pointer}
 .langbtn .globe{width:20px;height:20px;flex:none}
+.langbtn .lang-caret{font-size:12px;opacity:.75;margin-left:-2px}
+.langbtn.lang-attention{position:relative;animation:guideLangPulse 1.6s ease-out .4s 3}
+@keyframes guideLangPulse{
+  0%{box-shadow:0 0 0 0 rgba(163,51,39,.45)}
+  70%{box-shadow:0 0 0 11px rgba(163,51,39,0)}
+  100%{box-shadow:0 0 0 0 rgba(163,51,39,0)}
+}
+@media (prefers-reduced-motion:reduce){
+  .langbtn.lang-attention{animation:none}
+}
 .tabs{display:flex;gap:6px;margin:14px 0 6px;position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:20;align-items:stretch}
 .tabs button{flex:1;min-width:0;min-height:52px;border:2px solid var(--brand);background:var(--paper);color:var(--ink);border-radius:14px;padding:8px 2px;font:inherit;font-weight:bold;font-size:clamp(11.5px,3.4vw,14px);cursor:pointer;line-break:strict;word-break:keep-all;overflow-wrap:normal;display:flex;align-items:center;justify-content:center;text-align:center}
 .tabs button.on{background:var(--brand);color:#fff}
@@ -1328,6 +1338,7 @@ html[lang="my"] .hw-reader-screen,html[lang="km"] .hw-reader-screen{font-size:7p
 <button type="button" class="langbtn" id="langBtn" aria-haspopup="dialog">
 <svg class="globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
 <span id="langLabel">日本語</span>
+<span class="lang-caret" aria-hidden="true">▾</span>
 </button>
 </div>
 </header>
@@ -1499,11 +1510,44 @@ var DATA = JSON.parse(document.getElementById('i18n').textContent);
 var GUIDE_DATA = JSON.parse(document.getElementById('guideData').textContent);
 var LANGS = DATA.meta.languages;
 var lang = 'ja';
+var hasManualLang = false;
+
+function detectBrowserLang(){
+  try {
+    var prefs = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || ''];
+    for (var i = 0; i < prefs.length; i++){
+      var base = String(prefs[i] || '').toLowerCase().split('-')[0];
+      if (!base) continue;
+      if (base === 'ja') return 'ja';
+      if (base === 'fil') return 'tl';
+      if (base === 'zh') return 'zh-CN';
+      if (DATA.translations[base]) return base;
+    }
+  } catch(e) {}
+  return 'ja';
+}
+
+function isBrowserJapanese(){
+  try {
+    var prefs = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || ''];
+    var first = String(prefs[0] || '').toLowerCase().split('-')[0];
+    return !first || first === 'ja';
+  } catch(e) { return true; }
+}
+
 try {
   var q = new URLSearchParams(location.search).get('lang');
   var saved = localStorage.getItem('ruberie-guide-lang');
-  if (q && DATA.translations[q]) lang = q;
-  else if (saved && DATA.translations[saved]) lang = saved;
+  if (q && DATA.translations[q]) {
+    lang = q;
+    hasManualLang = true;
+    localStorage.setItem('ruberie-guide-lang', q);
+  } else if (saved && DATA.translations[saved]) {
+    lang = saved;
+    hasManualLang = true;
+  } else {
+    lang = detectBrowserLang();
+  }
 } catch(e) {}
 var tab = 'vending';
 if (location.hash === '#frozen') tab = 'frozen';
@@ -1512,10 +1556,13 @@ if (location.hash === '#takeout') tab = 'takeout';
 function T(){ return DATA.translations[lang] || DATA.translations.en; }
 function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
 
-function setLang(code){
+function setLang(code, save){
   if (!DATA.translations[code]) code = 'en';
   lang = code;
-  try { localStorage.setItem('ruberie-guide-lang', code); } catch(e) {}
+  if (save !== false) {
+    hasManualLang = true;
+    try { localStorage.setItem('ruberie-guide-lang', code); } catch(e) {}
+  }
   document.documentElement.lang = code === 'zh-CN' ? 'zh-Hans' : code;
   document.dir = (DATA.meta.rtlLangs.indexOf(code) >= 0) ? 'rtl' : 'ltr';
   var meta = LANGS.filter(function(l){return l.code===code;})[0];
@@ -2578,7 +2625,13 @@ function openLang(){
     b.addEventListener('click', function(){ setLang(b.getAttribute('data-lang')); closeModal(); });
   });
 }
-document.getElementById('langBtn').addEventListener('click', openLang);
+if (!hasManualLang && !isBrowserJapanese()) {
+  document.getElementById('langBtn').classList.add('lang-attention');
+}
+document.getElementById('langBtn').addEventListener('click', function(){
+  document.getElementById('langBtn').classList.remove('lang-attention');
+  openLang();
+});
 DATA.slots.forEach(function(s){
   if (s.type === 'howToBuyButton') return;
   var b = document.querySelector('.pop-slot[data-slot="' + s.id + '"]');
@@ -2601,7 +2654,7 @@ document.addEventListener('keydown', function(e){ if (e.key === 'Escape') closeM
 ['vending','frozen','takeout'].forEach(function(n){
   document.getElementById('tab-'+n).addEventListener('click', function(){ setTab(n); });
 });
-setLang(lang);
+setLang(lang, false);
 </script>
 </body>
 </html>
