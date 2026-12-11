@@ -256,6 +256,37 @@ footer .tel{font-size:20px;font-weight:bold;color:var(--brand);text-decoration:n
 .pickup-flap{padding-top:10px}
 
 .nw{white-space:nowrap}
+.modal h2{padding-inline-end:56px}
+.sim-pay{display:flex;gap:6px;margin:10px 0}
+.sim-pay button{flex:1;font:inherit;font-size:13px;padding:8px 4px;border-radius:10px;border:1.5px solid var(--rule,#c7c0b0);background:#fffdf6;cursor:pointer;color:var(--ink)}
+.sim-pay button[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:700}
+.sim-machine{display:flex;gap:10px;background:linear-gradient(180deg,#fdfbf6,#f3ecdd);border:1.5px solid #d8cdb4;border-radius:14px;padding:12px;margin:8px 0}
+.sim-panels{flex:1.35;display:grid;grid-template-columns:repeat(3,1fr);gap:5px;align-content:start}
+.sim-panel{background:#fff;border:1px solid #ddd2ba;border-radius:7px;text-align:center;font-size:11px;padding:4px 0;color:#8a7a5c;font-weight:700}
+.sim-side{flex:1;display:flex;flex-direction:column;gap:6px}
+.sim-part{background:#fff;border:1.5px solid #ddd2ba;border-radius:9px;text-align:center;font-size:11.5px;padding:8px 4px;color:#6b5d43;transition:all .25s}
+.sim-part.lcd{background:#263238;color:#b9f6ca;font-family:monospace;min-height:44px;display:flex;align-items:center;justify-content:center}
+.sim-bottom{display:flex;gap:6px;margin-top:6px}
+.sim-bottom .sim-part{flex:1}
+.sim-pickup{flex:1.6!important;background:#3a332a;color:#f5e9c9}
+.hl-part{border-color:#d32f2f!important;box-shadow:0 0 0 2.5px rgba(211,47,47,.45);color:#b71c1c!important;font-weight:700}
+.sim-panels.hl-part{border-radius:10px;padding:4px}
+.sim-card{background:#fffdf6;border:1.5px solid var(--rule,#c7c0b0);border-radius:14px;padding:14px 16px;margin:8px 0}
+.sim-step-label{font-size:12px;font-weight:800;letter-spacing:.08em;color:var(--brand)}
+.sim-card h3{margin:2px 0 6px;font-size:18px}
+.sim-card p{margin:0;font-size:15px;line-height:1.75}
+.sim-nav{display:flex;align-items:center;gap:8px;margin:8px 0}
+.sim-nav button{font:inherit;font-size:14px;padding:9px 14px;border-radius:999px;border:1.5px solid var(--rule,#c7c0b0);background:#fffdf6;cursor:pointer;color:var(--ink)}
+.sim-nav button:disabled{opacity:.35}
+.sim-dots{flex:1;display:flex;justify-content:center;gap:6px}
+.sim-dot{width:9px;height:9px;border-radius:50%;background:#d8cdb4;border:none;padding:0!important;cursor:pointer}
+.sim-dot.on{background:var(--brand)}
+.sim-audio{display:inline-flex;align-items:center;gap:7px;margin-top:12px;font:inherit;font-size:14px;font-weight:700;padding:9px 18px;border-radius:999px;border:none;background:var(--brand);color:#fff;cursor:pointer}
+.sim-audio.playing{background:#7d1f1c}
+.sim-trouble{border:1.5px solid #e0b4ae;background:#fdf1ef;border-radius:14px;padding:13px 16px;margin:14px 0 4px}
+.sim-trouble h3{margin:0 0 6px;font-size:15.5px;color:#8e2320}
+.sim-trouble p{margin:0 0 8px;font-size:14px;line-height:1.75}
+.sim-trouble a{color:var(--brand);font-weight:700}
 .hb-sec{scroll-margin-top:16px}
 html[lang="my"] .hw-screen-title,html[lang="km"] .hw-screen-title,html[lang="si"] .hw-screen-title,html[lang="ta"] .hw-screen-title{font-size:8.5px;line-height:1.3}
 html[lang="my"] .hw-reader-screen,html[lang="km"] .hw-reader-screen{font-size:7px}
@@ -501,7 +532,7 @@ function openModal(html){
 function closeModal(){
   document.getElementById('overlay').classList.remove('open');
   document.getElementById('modal').classList.remove('open');
-}
+ if (typeof simStopAudio === "function") simStopAudio(); }
 function openProduct(s){
   var t = T(), ui = t.ui, p = t.products[s.id];
   var cat = t.reheatFrozen[s.reheatCategory];
@@ -523,29 +554,135 @@ function openProduct(s){
   openModal(h);
 }
 function nwBtn(s){ return esc(s).replace(/「(カートへ|かう)」/g, '<span class="nw">「$1」</span>'); }
-function openHowToBuy(anchor){
+var JA_STEPS = [
+  {id:'step1_touch', title:'画面タッチ', body:'まずは、右側の液晶画面の「画面をタッチしてください」をタッチします。すると、商品番号を選ぶ画面が開きます。なお、下の案内画像は時期によって変わることがあります。'},
+  {id:'step2_select', title:'番号を選ぶ', body:'左側の大きな商品パネルはボタンではありません。右側の液晶画面で、買いたい商品の番号（02〜08）をタッチしてください。'},
+  {id:'step3_confirm', title:'確認・カート', body:'商品の確認画面が出ます。1個だけ買うときは、右側の緑色の「かう」ボタンを押してください。2個から3個まとめて買うときは、左下のオレンジ色の「カートへ」ボタンを押すと、一度に3個までまとめて選べます。'},
+  {id:'step4_cash', pay:'cash', title:'現金でのお支払い', body:'千円札、または500円、100円、50円、10円の硬貨を入れてください。お札は千円札のみ使えます。2024年の新紙幣にも対応しています。なお、地域通貨のコハクペイは自販機では使えませんので、営業時間内に店頭でご利用ください。'},
+  {id:'step4_emoney', pay:'emoney', title:'電子マネーでのお支払い', body:'右上の読み取り機にある白い丸ボタンで、使いたい電子マネーを表示させ、カードやスマホをタッチしてください。大切なお知らせです。商品が出るまで、カードやスマホはタッチしたままにしてください。'},
+  {id:'step4_qr', pay:'qr', title:'QR決済でのお支払い', body:'右上の読み取り機の、左側の白い丸ボタンを押してQRコードを表示し、スマホの決済アプリで読み取ってください。PayPay、d払い、au PAY、楽天ペイ、メルペイ、J-Coin Pay、銀聯QRが使えます。'},
+  {id:'step5_buy', title:'「かう」で確定', body:'合計金額を確認して、緑色の「かう」ボタンをタッチすると、商品が自動で運ばれます。'},
+  {id:'step6_pickup', title:'取り出し・落下注意', body:'下の取り出し口のランプが点いたら、商品を1つずつ取り出してください。商品が完全に落下するまで、絶対に手を入れないでください。'}
+];
+var JA_TROUBLE = {title:'困ったとき・ご注意', body:'万が一、商品が詰まって出てこない場合は、無理に続けて購入せず、営業時間内はスタッフにお声がけください。営業時間外は、<a href="tel:0276702321">0276-70-2321</a>の留守番電話にメッセージを残してください。また、自販機を揺らしたり、破壊したりしないでください。防犯カメラが作動中です。'};
+var simState = {step:0, pay:'cash', audio:null, auto:false};
+
+function simSteps(){
   var t = T(), hb = t.howToBuy;
-  var h = '<div class="hb-sec" id="hbTop"><h2>' + esc(hb.title) + '</h2>';
-  h += '<ol class="steps">' + hb.steps.map(function(x){ return '<li>' + nwBtn(x) + '</li>'; }).join('') + '</ol></div>';
-  if (hb.cashTitle) { h += '<div class="hb-sec" id="hbCash"><h3>' + esc(hb.cashTitle) + '</h3><p>' + esc(hb.cashNote) + '</p></div>'; }
-  h += '<div class="hb-sec" id="hbPay">';
-  if (hb.emoneyTitle) { h += '<h3>' + esc(hb.emoneyTitle) + '</h3><ol class="steps">' + hb.emoneySteps.map(function(x){ return '<li>' + nwBtn(x) + '</li>'; }).join('') + '</ol>'; }
-  if (hb.qrTitle) { h += '<h3>' + esc(hb.qrTitle) + '</h3><ol class="steps">' + hb.qrSteps.map(function(x){ return '<li>' + nwBtn(x) + '</li>'; }).join('') + '</ol>'; }
-  h += '</div>';
-  if (hb.payments) h += '<p class="pay">' + esc(hb.payments) + '</p>';
-  openModal(h);
-  if (anchor && anchor !== 'top') {
-    var target = document.getElementById(anchor === 'cash' ? 'hbCash' : 'hbPay');
-    var scroller = document.getElementById('modal');
-    if (target && scroller) {
-      target.classList.add('hl');
-      setTimeout(function(){
-        var y = scroller.scrollTop + target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 16;
-        scroller.scrollTo({top: y, behavior: 'smooth'});
-        setTimeout(function(){ target.classList.remove('hl'); }, 1800);
-      }, 80);
-    }
+  if (lang === 'ja') {
+    return JA_STEPS.filter(function(s){ return !s.pay || s.pay === simState.pay; });
   }
+  var payBody = simState.pay === 'cash' ? hb.cashNote
+    : simState.pay === 'emoney' ? hb.emoneySteps.join(' ')
+    : hb.qrSteps.join(' ');
+  var payTitle = simState.pay === 'cash' ? hb.cashTitle : simState.pay === 'emoney' ? hb.emoneyTitle : hb.qrTitle;
+  var payId = simState.pay === 'cash' ? 'step4_cash' : simState.pay === 'emoney' ? 'step4_emoney' : 'step4_qr';
+  return [
+    {id:'step1_touch', title:'', body:hb.steps[0]},
+    {id:'step2_select', title:'', body:hb.steps[0]},
+    {id:'step3_confirm', title:'', body:hb.steps[1]},
+    {id:payId, title:payTitle, body:payBody},
+    {id:'step5_buy', title:'', body:hb.steps[3]},
+    {id:'step6_pickup', title:'', body:hb.steps[4]}
+  ];
+}
+function simHighlight(stepId){
+  var map = {step1_touch:['lcd'], step2_select:['lcd','panels'], step3_confirm:['lcd'],
+    step4_cash:['bill','coin'], step4_emoney:['reader'], step4_qr:['reader'],
+    step5_buy:['lcd'], step6_pickup:['pickup']};
+  return map[stepId] || [];
+}
+function simAudioSrc(id){
+  return lang === 'ja' ? 'audio/' + id + '.mp3' : 'audio/' + lang + '/' + id + '.mp3';
+}
+function simStopAudio(){
+  if (simState.audio) { simState.audio.pause(); simState.audio = null; }
+  simState.playingId = null;
+  simState.auto = false;
+  ['simAudioBtn','simTroubleBtn'].forEach(function(id){
+    var b = document.getElementById(id);
+    if (b) { b.classList.remove('playing'); b.textContent = '▶ 音声を聞く'; }
+  });
+}
+function simRender(){
+  var t = T(), hb = t.howToBuy;
+  var steps = simSteps();
+  if (simState.step >= steps.length) simState.step = steps.length - 1;
+  var s = steps[simState.step];
+  var hl = simHighlight(s.id);
+  function part(name, label, cls){
+    return '<div class="sim-part ' + (cls||'') + (hl.indexOf(name) >= 0 ? ' hl-part' : '') + '">' + label + '</div>';
+  }
+  var panels = '';
+  for (var i = 1; i <= 11; i++) panels += '<div class="sim-panel">' + ('0' + i).slice(-2) + '</div>';
+  var payLabels = lang === 'ja'
+    ? {cash:'現金', emoney:'電子マネー', qr:'QR決済'}
+    : {cash:hb.cashTitle, emoney:hb.emoneyTitle, qr:hb.qrTitle};
+  var h = '<h2>' + esc(hb.title) + '</h2>';
+  h += '<div class="sim-pay" role="group">';
+  ['cash','emoney','qr'].forEach(function(p){
+    h += '<button type="button" data-pay="' + p + '" aria-pressed="' + (simState.pay === p) + '">' + esc(payLabels[p]) + '</button>';
+  });
+  h += '</div>';
+  h += '<div dir="ltr"><div class="sim-machine"><div class="sim-panels' + (hl.indexOf('panels') >= 0 ? ' hl-part' : '') + '">' + panels + '</div>'
+     + '<div class="sim-side">' + part('reader','READER') + part('lcd','LCD','lcd') + part('coin','COIN') + '</div></div>'
+     + '<div class="sim-bottom">' + part('bill','1000円札') + part('pickup','PICK UP','sim-pickup') + '</div></div>';
+  h += '<div class="sim-card"><div class="sim-step-label">STEP ' + (simState.step + 1) + ' / ' + steps.length + '</div>';
+  if (s.title) h += '<h3>' + esc(s.title) + '</h3>';
+  h += '<p>' + nwBtn(s.body) + '</p>';
+  h += '<button type="button" class="sim-audio" id="simAudioBtn" style="display:none">▶ 音声を聞く</button>';
+  h += '</div>';
+  h += '<div class="sim-nav"><button type="button" id="simPrev"' + (simState.step === 0 ? ' disabled' : '') + '>←</button>'
+     + '<div class="sim-dots">' + steps.map(function(_, i){
+         return '<button type="button" class="sim-dot' + (i === simState.step ? ' on' : '') + '" data-step="' + i + '" aria-label="STEP ' + (i+1) + '"></button>';
+       }).join('') + '</div>'
+     + '<button type="button" id="simNext"' + (simState.step === steps.length - 1 ? ' disabled' : '') + '>→</button></div>';
+  h += '<div class="sim-trouble"><h3>' + esc(JA_TROUBLE.title) + '</h3><p>' + JA_TROUBLE.body + '</p>'
+     + '<button type="button" class="sim-audio" id="simTroubleBtn" style="display:none">▶ 音声を聞く</button></div>';
+  if (hb.payments) h += '<p class="pay">' + esc(hb.payments) + '</p>';
+  document.getElementById('modalBody').innerHTML = h;
+  Array.prototype.forEach.call(document.querySelectorAll('.sim-pay button'), function(b){
+    b.addEventListener('click', function(){ simStopAudio(); simState.pay = b.dataset.pay; simRender(); });
+  });
+  var prev = document.getElementById('simPrev'), next = document.getElementById('simNext');
+  if (prev) prev.addEventListener('click', function(){ simStopAudio(); simState.step--; simRender(); });
+  if (next) next.addEventListener('click', function(){ simStopAudio(); simState.step++; simRender(); });
+  Array.prototype.forEach.call(document.querySelectorAll('.sim-dot'), function(d){
+    d.addEventListener('click', function(){ simStopAudio(); simState.step = +d.dataset.step; simRender(); });
+  });
+  simWireAudio('simAudioBtn', s.id);
+  simWireAudio('simTroubleBtn', 'notice_trouble');
+}
+function simWireAudio(btnId, trackId){
+  var btn = document.getElementById(btnId);
+  if (!btn) return;
+  fetch(simAudioSrc(trackId), {method:'HEAD'}).then(function(r){
+    var ct = r.headers.get('content-type') || '';
+    if (r.ok && ct.indexOf('audio') === 0) btn.style.display = 'inline-flex';
+  }).catch(function(){});
+  btn.addEventListener('click', function(){
+    if (simState.playingId === trackId) { simStopAudio(); return; }
+    simStopAudio();
+    var a = new Audio(simAudioSrc(trackId));
+    simState.audio = a;
+    simState.playingId = trackId;
+    btn.classList.add('playing');
+    btn.textContent = '⏸ 停止';
+    function reset(){ btn.classList.remove('playing'); btn.textContent = '▶ 音声を聞く'; if (simState.playingId === trackId) { simState.playingId = null; simState.audio = null; } }
+    a.addEventListener('ended', reset);
+    a.addEventListener('error', reset);
+    var pr = a.play();
+    if (pr && pr.catch) pr.catch(reset);
+  });
+}
+function openHowToBuy(anchor){
+  simStopAudio();
+  simState.step = 0;
+  if (anchor === 'cash') { simState.pay = 'cash'; simState.step = 3; }
+  else if (anchor === 'pay') { simState.pay = 'emoney'; simState.step = 3; }
+  openModal('');
+  simRender();
+  document.getElementById('modal').scrollTop = 0;
 }
 function openSimple(title, bodyHtml, img){
   var h = '';
